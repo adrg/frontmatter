@@ -4,7 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"io"
+	"strings"
 )
+
+const bom = "\ufeff"
 
 type parser struct {
 	reader *bufio.Reader
@@ -55,12 +58,18 @@ func (p *parser) parse(v interface{}, formats []*Format,
 }
 
 func (p *parser) detect(formats []*Format) (*Format, error) {
-	for {
+	for first := true; ; first = false {
 		read := p.read
 
 		line, atEOF, err := p.readLine()
 		if err != nil || atEOF {
 			return nil, err
+		}
+
+		// Ignore a UTF-8 byte order mark at the start of the input.
+		if first && strings.HasPrefix(line, bom) {
+			line = strings.TrimSpace(line[len(bom):])
+			read += len(bom)
 		}
 		if line == "" {
 			continue
