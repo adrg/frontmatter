@@ -9,6 +9,36 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+func TestLongFrontMatterLine(t *testing.T) {
+	name := strings.Repeat("x", 16000)
+	input := "---\r\nname: " + name + "\r\n---\r\nbody\r\n"
+	var metadata struct{ Name string }
+	body, err := frontmatter.MustParse(strings.NewReader(input), &metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if metadata.Name != name || string(body) != "body\r\n" {
+		t.Fatalf("got name length %d and body %q", len(metadata.Name), body)
+	}
+	plain := name + "\r\nbody"
+	body, err = frontmatter.Parse(strings.NewReader(plain), &metadata)
+	if err != nil || string(body) != plain {
+		t.Fatalf("plain input changed: got %d bytes, err %v", len(body), err)
+	}
+}
+
+func BenchmarkParseManyLines(b *testing.B) {
+	format := frontmatter.NewFormat("---", "---", func([]byte, interface{}) error { return nil })
+	input := "---\n" + strings.Repeat("  - sample entry\n", 1024) + "---\nbody"
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := frontmatter.MustParse(strings.NewReader(input), nil, format); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func TestMatters(t *testing.T) {
 	// Test structs.
 	type (

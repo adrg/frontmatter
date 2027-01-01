@@ -62,12 +62,12 @@ func (p *parser) detect(formats []*Format) (*Format, error) {
 		if err != nil || atEOF {
 			return nil, err
 		}
-		if line == "" {
+		if len(line) == 0 {
 			continue
 		}
 
 		for _, f := range formats {
-			if f.Start == line {
+			if f.Start == string(line) {
 				if !f.UnmarshalDelims {
 					read = p.read
 				}
@@ -91,7 +91,7 @@ func (p *parser) extract(f *Format, v interface{}) (bool, error) {
 		}
 
 	CheckLine:
-		if line != f.End {
+		if string(line) != f.End {
 			if atEOF {
 				return false, err
 			}
@@ -101,7 +101,7 @@ func (p *parser) extract(f *Format, v interface{}) (bool, error) {
 			if line, atEOF, err = p.readLine(); err != nil {
 				return false, err
 			}
-			if line != "" {
+			if len(line) != 0 {
 				goto CheckLine
 			}
 		}
@@ -118,15 +118,20 @@ func (p *parser) extract(f *Format, v interface{}) (bool, error) {
 	}
 }
 
-func (p *parser) readLine() (string, bool, error) {
-	line, err := p.reader.ReadBytes('\n')
-
-	atEOF := err == io.EOF
-	if err != nil && !atEOF {
-		return "", false, err
+func (p *parser) readLine() ([]byte, bool, error) {
+	start := p.read
+	for {
+		// Copy each fragment straight into the output before the next
+		// read reuses the reader's buffer. Delimiters span whole lines.
+		fragment, err := p.reader.ReadSlice('\n')
+		p.output.Write(fragment)
+		p.read += len(fragment)
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		if err != nil && err != io.EOF {
+			return nil, false, err
+		}
+		return bytes.TrimSpace(p.output.Bytes()[start:]), err == io.EOF, nil
 	}
-
-	p.read += len(line)
-	_, err = p.output.Write(line)
-	return string(bytes.TrimSpace(line)), atEOF, err
 }
