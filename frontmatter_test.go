@@ -745,3 +745,35 @@ rest of the file`,
 		testFunc(tc.input, tc.formats, tc.expMustParse, frontmatter.MustParse)
 	}
 }
+
+func TestInvalidFormat(t *testing.T) {
+	const delim = "---"
+	const input = delim + "\ntitle: Example\n" + delim + "\n\n"
+	format := frontmatter.NewFormat(delim, delim, nil)
+	format.RequiresNewLine = true
+
+	for _, tc := range []struct {
+		name   string
+		format *frontmatter.Format
+	}{
+		{"nil format", nil},
+		{"nil unmarshal", format},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got string
+			rest, err := frontmatter.MustParse(strings.NewReader(input), &got, tc.format)
+			if err == nil || err == frontmatter.ErrNotFound || rest != nil {
+				t.Fatalf("MustParse returned (%q, %v), want a format error", rest, err)
+			}
+		})
+	}
+
+	t.Run("incomplete matter", func(t *testing.T) {
+		const incomplete = delim + "\ntitle: Example\n" + delim + "\ntitle: Example"
+		got := "unchanged"
+		rest, err := frontmatter.Parse(strings.NewReader(incomplete), &got, format)
+		if err != nil || string(rest) != incomplete || got != "unchanged" {
+			t.Fatalf("Parse returned (%q, %v), destination = %q", rest, err, got)
+		}
+	})
+}
