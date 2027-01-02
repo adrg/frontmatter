@@ -3,6 +3,7 @@ package frontmatter
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"io"
 )
 
@@ -67,6 +68,9 @@ func (p *parser) detect(formats []*Format) (*Format, error) {
 		}
 
 		for _, f := range formats {
+			if f == nil {
+				return nil, errors.New("frontmatter: nil format")
+			}
 			if f.Start == line {
 				if !f.UnmarshalDelims {
 					read = p.read
@@ -109,6 +113,9 @@ func (p *parser) extract(f *Format, v interface{}) (bool, error) {
 			read = p.read
 		}
 
+		if f.Unmarshal == nil {
+			return false, errors.New("frontmatter: nil unmarshal function")
+		}
 		if err := f.Unmarshal(p.output.Bytes()[p.start:read], v); err != nil {
 			return false, err
 		}
